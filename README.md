@@ -1,5 +1,16 @@
 # Caneca 3D personalizada
 
+**Tudo em um arquivo:** `index.html` tem o editor (foto, frase, figuras, cores, layout), a caneca 3D ao vivo, o mockup com marca d'água e o botão "Quero essa caneca".
+
+## Configuração
+No topo do script de `index.html`, edite o bloco `CONFIG`:
+
+```js
+const CONFIG={ marca:'Triuno Ateliê', site:'triunoatelie.com.br', whatsapp:'5531999998888', produto:'Caneca de cerâmica 325 ml' };
+```
+
+Com `whatsapp` preenchido, o botão "Quero essa caneca" abre o WhatsApp com o resumo do pedido. Ele também dispara o evento `caneca:pedido` (na própria página e via `postMessage` para o site, se estiver num iframe) com `detalhes`, `mockup` (JPG com marca d'água) e `arte` (PNG da área de impressão, sem marca d'água).
+
 Simulador 3D de caneca: envie uma imagem e veja a arte aplicada numa caneca de cerâmica realista (Three.js).
 
 - Layout: só frente, frente e verso ou 360°
