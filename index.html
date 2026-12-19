@@ -33,6 +33,9 @@ main{max-width:1240px;margin:0 auto;padding:0 16px 32px;display:grid;grid-templa
 .views button,.btn{border:0;border-radius:999px;padding:10px 16px;min-height:44px;background:light-dark(rgba(255,255,255,.85),rgba(20,24,22,.85));backdrop-filter:blur(8px);cursor:pointer;font-weight:600;font-size:14px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
 .views button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .sample{position:absolute;top:12px;left:14px;font-size:13px;color:var(--mute)}
+/* modo embutido (?embed=1): sem título e sem envio de arte, que vem do editor do site */
+.embed header,.embed #artBox,.embed #txtBox{display:none}
+.embed main{padding-top:12px}
 </style>
 <header>
   <h1>Sua arte na caneca</h1>
@@ -75,7 +78,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 .go{background:var(--acc);color:#fff;border:0;border-radius:12px;min-height:52px;font-weight:700;font-size:16px;cursor:pointer}
 </style>
 <aside>
-  <fieldset>
+  <fieldset id="artBox">
     <legend>Arte</legend>
     <label class="drop" id="drop">
       <input type="file" id="file" accept="image/*">
@@ -97,7 +100,7 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
     <label>Deslocar para os lados <input type="range" id="posx" min="-50" max="50" value="0"></label>
   </fieldset>
 
-  <fieldset>
+  <fieldset id="txtBox">
     <legend>Texto</legend>
     <label>Frase ou nome <input type="text" id="txt" value="" placeholder="Ex.: Melhor mãe do mundo" maxlength="40"></label>
     <div class="row">
@@ -296,10 +299,18 @@ seg($('finish'),'f',f=>{const g=f==='gloss';for(const m of[bodyMat,innerMat,prin
 for(const id of['scale','posx','posy','txt','ty']) $(id).addEventListener('input',render);
 $('font').addEventListener('change',()=>{const f=$('font').value;document.fonts.load(`700 80px "${f}"`).then(render,render);});
 
+function setImage(src){
+  return new Promise((ok,fail)=>{
+    const im=new Image();
+    if(/^https?:/i.test(src)) im.crossOrigin='anonymous';
+    im.onload=()=>{img=im;isSample=false;$('sampleTag')?.remove();render();ok();};
+    im.onerror=fail;im.src=src;
+  });
+}
 function loadFile(f){
   if(!f||!f.type.startsWith('image/'))return;
   const r=new FileReader();
-  r.onload=()=>{const im=new Image();im.onload=()=>{img=im;isSample=false;$('sampleTag')?.remove();render();};im.src=r.result;};
+  r.onload=()=>setImage(r.result);
   r.readAsDataURL(f);
 }
 $('file').addEventListener('change',e=>loadFile(e.target.files[0]));
@@ -347,7 +358,39 @@ function loop(){
   else mug.rotation.y+=reduce?(targetRot-mug.rotation.y):(targetRot-mug.rotation.y)*0.12;
   controls.update();renderer.render(scene,camera);
 }
+/* ---------- integração com o site (iframe + postMessage) ---------- */
+const params=new URLSearchParams(location.search);
+if(params.has('embed')) document.documentElement.classList.add('embed');
+const press=(groupId,attr,val)=>{const b=document.querySelector(`#${groupId} [data-${attr}="${val}"]`);if(b)b.click();};
+const setSw=(groupId,c)=>{const el=$(groupId),b=el.querySelector(`[data-c="${c}"]`);if(b)b.click();else{const i=el.querySelector('input');i.value=c;i.dispatchEvent(new Event('input'));}};
+function snapshot(){renderer.render(scene,camera);return renderer.domElement.toDataURL('image/png');}
+const reply=(src,msg)=>{try{src?.postMessage(msg,'*');}catch(e){}};
+addEventListener('message',async e=>{
+  const d=e.data;if(!d||typeof d!=='object'||typeof d.type!=='string'||!d.type.startsWith('caneca:'))return;
+  try{
+    if(d.type==='caneca:art'){
+      if(typeof d.image==='string') await setImage(d.image);
+      if(d.mode) press('mode','m',d.mode);
+      if(d.scale!=null){$('scale').value=d.scale;render();}
+    }
+    if(d.type==='caneca:text'){
+      if(d.text!=null) $('txt').value=String(d.text).slice(0,40);
+      if(d.font){$('font').value=d.font;await document.fonts.load(`700 80px "${d.font}"`).catch(()=>{});}
+      if(d.color) setSw('tcol',d.color);
+      render();
+    }
+    if(d.type==='caneca:color'){
+      if(d.body) setSw('cbody',d.body);
+      if(d.inner) setSw('cin',d.inner);
+      if(d.finish) press('finish','f',d.finish);
+    }
+    if(d.type==='caneca:view'){const b=document.querySelector(`.views [data-v="${d.view}"]`);if(b)b.click();}
+    if(d.type==='caneca:snapshot') reply(e.source,{type:'caneca:snapshot',image:snapshot(),id:d.id});
+  }catch(err){reply(e.source,{type:'caneca:error',message:String(err)});}
+});
+$('shot').addEventListener('click',()=>reply(parent!==self?parent:null,{type:'caneca:snapshot',image:$('shotImg').src}));
 document.fonts.ready.then(render);render();loop();
+reply(parent!==self?parent:null,{type:'caneca:ready'});
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
