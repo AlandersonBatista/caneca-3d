@@ -6,7 +6,7 @@
 No topo do script de `index.html`, edite o bloco `CONFIG`:
 
 ```js
-const CONFIG={ marca:'Triuno Ateliê', site:'triunoatelie.com.br', whatsapp:'5531999998888', produto:'Caneca de cerâmica 325 ml' };
+const CONFIG={ marca:'Triuno Ateliê', site:'triunoatelie.com.br', whatsapp:'5521987566992', produto:'Caneca de cerâmica 325 ml' };
 ```
 
 Com `whatsapp` preenchido, o botão "Quero essa caneca" abre o WhatsApp com o resumo do pedido. Ele também dispara o evento `caneca:pedido` (na própria página e via `postMessage` para o site, se estiver num iframe) com `detalhes`, `mockup` (JPG com marca d'água) e `arte` (PNG da área de impressão, sem marca d'água).
