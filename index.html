@@ -104,11 +104,13 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
     </div>
     <div class="icons" id="iconPick" hidden aria-label="Escolha uma figura"></div>
     <div id="edwrap"><canvas id="vc" aria-label="Área da arte: arraste os itens para mover"></canvas></div>
+    <p class="hint" id="dims"></p>
     <p class="hint" id="hint">Toque num item para editar. Arraste para mover e use a bolinha verde do canto para aumentar ou diminuir.</p>
     <div class="chips" id="chips" aria-label="Itens da arte"></div>
     <div class="tools">
       <button id="undo">Desfazer</button>
       <button id="center">Centralizar</button>
+      <button id="zoom" aria-pressed="false">Ampliar</button>
     </div>
   </fieldset>
 
@@ -117,9 +119,9 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
   <fieldset>
     <legend>Layout e cores</legend>
     <div class="seg" id="mode">
-      <button data-m="front" aria-pressed="true">Só frente</button>
+      <button data-m="wrap" aria-pressed="true">Caneca inteira</button>
+      <button data-m="front">Só frente</button>
       <button data-m="both">Frente e verso</button>
-      <button data-m="wrap">360° em volta</button>
     </div>
     <p class="lbl">Fundo da estampa</p><div class="sw" id="cbg"></div>
     <p class="lbl">Corpo da caneca</p><div class="sw" id="cbody"></div>
@@ -169,13 +171,13 @@ const CONFIG={
   marca:'Triuno Ateliê',            // aparece na marca d'água do mockup
   site:'triunoatelie.com.br',       // aparece na marca d'água do mockup
   whatsapp:'5521987566992',                      // ex.: '5531999998888' (só números, com 55 e DDD). Vazio = sem botão de WhatsApp
-  produto:'Caneca de cerâmica 325 ml'
+  produto:'Caneca de cerâmica 10 x 8 cm'
 };
 /* ================================================== */
 
 const $=id=>document.getElementById(id);
 const stage=$('stage');
-const S={mode:'front',bg:'none',body:'#ffffff',inner:'#ffffff',finish:'gloss',spin:false};
+const S={mode:'wrap',zoom:1,bg:'none',body:'#ffffff',inner:'#ffffff',finish:'gloss',spin:false};
 if(new URLSearchParams(location.search).has('embed')) document.documentElement.classList.add('embed');
 
 /* fontes: [nome, peso] */
@@ -193,9 +195,9 @@ stage.prepend(renderer.domElement);$('load').remove();
 const scene=new THREE.Scene();
 const pmrem=new THREE.PMREMGenerator(renderer);
 scene.environment=pmrem.fromScene(new RoomEnvironment(),0.04).texture;
-const camera=new THREE.PerspectiveCamera(30,1,0.1,50);camera.position.set(0,1.6,6.2);
+const camera=new THREE.PerspectiveCamera(30,1,0.1,50);camera.position.set(0,1.75,6.8);
 const controls=new OrbitControls(camera,renderer.domElement);
-controls.target.set(0,0.95,0);controls.enableDamping=true;controls.enablePan=false;
+controls.target.set(0,1.02,0);controls.enableDamping=true;controls.enablePan=false;
 controls.minDistance=3.2;controls.maxDistance=9;controls.minPolarAngle=0.35;controls.maxPolarAngle=1.62;
 
 const key=new THREE.DirectionalLight(0xffffff,1.6);key.position.set(-3,6,4);key.castShadow=true;
@@ -216,21 +218,24 @@ const mug=new THREE.Group();scene.add(mug);
 const ceramic=c=>new THREE.MeshPhysicalMaterial({color:c,roughness:0.28,metalness:0,clearcoat:1,clearcoatRoughness:0.05,side:THREE.DoubleSide});
 const bodyMat=ceramic(S.body),innerMat=ceramic(S.inner);
 const V=(x,y)=>new THREE.Vector2(x,y);
-const outerPts=[V(0,0.004),V(0.70,0),V(0.77,0.012),V(0.805,0.045),V(0.818,0.11),V(0.82,0.2),V(0.82,1.84),V(0.817,1.9),V(0.808,1.93),V(0.795,1.945)];
-const innerPts=[V(0.795,1.945),V(0.778,1.942),V(0.766,1.925),V(0.76,1.88),V(0.76,0.24),V(0.752,0.17),V(0.72,0.13),V(0.6,0.115),V(0,0.11)];
+const K=0.205; /* unidades 3D por cm */
+const C=(x,y)=>new THREE.Vector2(x*K,y*K);
+/* caneca reta: 8 cm de diâmetro, 10 cm de altura */
+const outerPts=[C(0,0),C(3.9,0),C(3.97,0.02),C(4.0,0.07),C(4.0,9.94),C(3.99,9.985),C(3.965,10.0),C(3.93,10.0)];
+const innerPts=[C(3.93,10.0),C(3.82,9.99),C(3.74,9.93),C(3.71,9.8),C(3.71,1.0),C(3.66,0.72),C(3.45,0.56),C(2.8,0.5),C(0,0.48)];
 const outer=new THREE.Mesh(new THREE.LatheGeometry(outerPts,160),bodyMat);
 const inner=new THREE.Mesh(new THREE.LatheGeometry(innerPts,160),innerMat);
 outer.castShadow=true;outer.receiveShadow=true;inner.receiveShadow=true;mug.add(outer,inner);
-const curve=new THREE.CatmullRomCurve3([
-  new THREE.Vector3(0.78,1.58,0),new THREE.Vector3(1.12,1.62,0),new THREE.Vector3(1.36,1.42,0),
-  new THREE.Vector3(1.40,1.02,0),new THREE.Vector3(1.26,0.66,0),new THREE.Vector3(1.0,0.46,0),new THREE.Vector3(0.78,0.44,0)]);
-const hg=new THREE.TubeGeometry(curve,96,0.075,24,false);hg.scale(1,1,1.35);
+const H3=(x,y)=>new THREE.Vector3(x*K,y*K,0);
+const curve=new THREE.CatmullRomCurve3([H3(3.85,8.3),H3(5.4,8.5),H3(6.7,7.6),H3(6.95,5.4),H3(6.3,3.4),H3(5.1,2.35),H3(3.85,2.25)]);
+const hg=new THREE.TubeGeometry(curve,96,0.37*K,24,false);hg.scale(1,1,1.35);
 const handle=new THREE.Mesh(hg,innerMat);handle.castShadow=true;mug.add(handle);
 
 /* área de impressão (sublimação) */
-const PR=0.8215,Y0=0.26,Y1=1.78,PH=Y1-Y0;
-const GAP=Math.PI*0.34,T0=Math.PI/2+GAP/2,TL=Math.PI*2-GAP;
-const CW=2600,CH=Math.round(CW*PH/(PR*TL)),FW=Math.round(CH*1.15);
+const MUG={alturaCm:10,diametroCm:8},PXCM=300/2.54; /* 300 dpi */
+const PR=MUG.diametroCm/2*K+0.0015,Y0=0,Y1=MUG.alturaCm*K,PH=Y1-Y0;
+const GAP=0,T0=Math.PI/2,TL=Math.PI*2; /* emenda atrás da alça */
+const WCM=Math.PI*MUG.diametroCm,CW=Math.round(WCM*PXCM),CH=Math.round(MUG.alturaCm*PXCM),FW=Math.round(CH*1.15);
 const print=document.createElement('canvas');print.width=CW;print.height=CH;
 const px=print.getContext('2d');
 const tex=new THREE.CanvasTexture(print);
@@ -323,7 +328,7 @@ let queued=false;const render=()=>{if(queued)return;queued=true;requestAnimation
 const vc=$('vc'),vg=vc.getContext('2d'),edwrap=$('edwrap');
 let guide=false;
 function sizeView(){
-  const avail=edwrap.clientWidth||300,cssW=isWrap()?Math.max(avail,820):avail,cssH=Math.round(cssW*CH/artW());
+  const avail=edwrap.clientWidth||300,cssW=isWrap()?Math.round(avail*S.zoom):avail,cssH=Math.round(cssW*CH/artW());
   vc.style.width=cssW+'px';vc.style.height=cssH+'px';
   const dpr=Math.min(devicePixelRatio,2),pw=Math.round(cssW*dpr),ph=Math.round(cssH*dpr);
   if(vc.width!==pw||vc.height!==ph){vc.width=pw;vc.height=ph;}
@@ -335,10 +340,16 @@ function drawView(){
   sizeView();const k=vc.width/artW();
   vg.clearRect(0,0,vc.width,vc.height);vg.drawImage(ed,0,0,vc.width,vc.height);
   const dpr=vc.width/vc.getBoundingClientRect().width||1;
-  if(isWrap()){vg.save();vg.setLineDash([6*dpr,6*dpr]);vg.strokeStyle='rgba(0,168,98,.8)';vg.lineWidth=1.5*dpr;
-    const fx=frontX()*k;vg.beginPath();vg.moveTo(fx,0);vg.lineTo(fx,vc.height);vg.stroke();
-    vg.fillStyle='rgba(0,168,98,.95)';vg.font=`700 ${12*dpr}px Inter,sans-serif`;vg.textAlign='center';vg.fillText('frente',fx,14*dpr);
-    vg.textAlign='left';vg.fillText('◀ lado da alça',6*dpr,vc.height-8*dpr);vg.textAlign='right';vg.fillText('lado da alça ▶',vc.width-6*dpr,vc.height-8*dpr);vg.restore();}
+  {/* régua em cm e marcas de frente/verso/alça */
+    vg.save();const kc=PXCM*k,fs=11*dpr;vg.font=`600 ${fs}px Inter,sans-serif`;vg.fillStyle='rgba(0,0,0,.55)';vg.strokeStyle='rgba(0,0,0,.45)';vg.lineWidth=1*dpr;
+    const wcm=artW()/PXCM;
+    for(let c=0;c<=wcm+0.01;c++){const x=c*kc,big=c%5===0;vg.beginPath();vg.moveTo(x,0);vg.lineTo(x,(big?10:5)*dpr);vg.stroke();if(big&&c>0&&kc*5>fs*2.5){vg.textAlign='center';vg.fillText(c+' cm',x,(big?22:0)*dpr);}}
+    for(let c=0;c<=10;c++){const y=c*kc,big=c%5===0;vg.beginPath();vg.moveTo(0,y);vg.lineTo((big?10:5)*dpr,y);vg.stroke();}
+    if(isWrap()){vg.setLineDash([6*dpr,6*dpr]);vg.lineWidth=1.5*dpr;
+      for(const[u,t,col] of[[uFront,'frente','rgba(0,168,98,.9)'],[uBack,'verso','rgba(30,79,214,.8)']]){const x=u*vc.width;vg.strokeStyle=col;vg.fillStyle=col;vg.beginPath();vg.moveTo(x,0);vg.lineTo(x,vc.height);vg.stroke();vg.textAlign='center';vg.font=`700 ${12*dpr}px Inter,sans-serif`;vg.fillText(t,x,vc.height-8*dpr);}
+      vg.setLineDash([]);vg.fillStyle='rgba(198,40,40,.12)';const hw=(3.4/WCM)*vc.width/2;vg.fillRect(0,0,hw,vc.height);vg.fillRect(vc.width-hw,0,hw,vc.height);
+      vg.fillStyle='rgba(198,40,40,.85)';vg.font=`700 ${11*dpr}px Inter,sans-serif`;vg.textAlign='left';vg.fillText('alça',4*dpr,vc.height/2);vg.textAlign='right';vg.fillText('alça',vc.width-4*dpr,vc.height/2);}
+    vg.restore();}
   if(guide){vg.save();vg.strokeStyle='#e91e63';vg.lineWidth=1.5*dpr;const fx=frontX()*k;vg.beginPath();vg.moveTo(fx,0);vg.lineTo(fx,vc.height);vg.stroke();vg.restore();}
   if(sel){const c=corners(sel).map(([x,y])=>[x*k,y*k]);
     vg.save();vg.setLineDash([6*dpr,4*dpr]);vg.strokeStyle='#00a862';vg.lineWidth=2*dpr;vg.beginPath();c.forEach(([x,y],i)=>i?vg.lineTo(x,y):vg.moveTo(x,y));vg.closePath();vg.stroke();
@@ -397,11 +408,11 @@ function select(l){
   let h=`<legend>${t==='text'?'Editar frase':t==='img'?'Editar foto':'Editar figura'}</legend>`;
   if(t==='text')h+=`<label>Texto (Enter quebra a linha)<textarea id="pText" maxlength="120" rows="2"></textarea></label>
     <p class="lbl">Fonte</p><div class="fonts" id="pFont">${FONTS.map(([f,w])=>`<button data-f="${f}" style="font-family:'${f}',cursive;font-weight:${w}" aria-pressed="${f===sel.font}">${f}</button>`).join('')}</div>`;
-  if(t==='img')h+=`<div class="seg" id="pShape">${[['orig','Original'],['circle','Redonda'],['square','Quadrada']].map(([k,n])=>`<button data-s="${k}" aria-pressed="${k===sel.shape}">${n}</button>`).join('')}</div>`;
+  if(t==='img')h+=`<button class="ghost" id="pCover">Cobrir a caneca toda com esta foto</button><div class="seg" id="pShape">${[['orig','Original'],['circle','Redonda'],['square','Quadrada']].map(([k,n])=>`<button data-s="${k}" aria-pressed="${k===sel.shape}">${n}</button>`).join('')}</div>`;
   if(t==='icon')h+=`<p class="lbl">Trocar figura</p><div class="icons" id="pIcon"></div>`;
   if(t!=='img')h+=`<p class="lbl">Cor</p><div class="sw" id="pCol">${swatchRow(sel.color,ARTCOL)}</div>`;
   if(t==='text')h+=`<p class="lbl">Contorno (ajuda a ler em cima de fotos)</p><div class="sw" id="pStroke">${swatchRow(sel.stroke,['#ffffff','#1b1b1b','#f2c230','#e91e63'],true)}</div>`;
-  h+=`<div class="row"><label>Tamanho <input type="range" id="pSize" min="20" max="${Math.round(CH*(t==='text'?0.5:1.4))}" value="${sel.s}"></label>
+  h+=`<div class="row"><label>Tamanho <input type="range" id="pSize" min="20" max="${Math.round(t==='text'?CH*0.5:t==='img'?Math.max(CH*1.4,sel.s):CH*1.4)}" value="${sel.s}"></label>
     <label>Girar <input type="range" id="pRot" min="-180" max="180" value="${sel.r}"></label></div>
     <div class="tools"><button id="pDup">Duplicar</button><button id="pUp">Para frente</button><button id="pDown">Para trás</button><button class="del" id="pDel">Excluir</button></div>`;
   pr.innerHTML=h;
@@ -411,6 +422,8 @@ function select(l){
       sel.font=b.dataset.f;document.fonts.load(`${fw(sel.font)} 60px "${sel.font}"`).then(render,render);});
     bindSw($('pStroke'),c=>{sel.stroke=c;render();});}
   if(t==='img')$('pShape').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('pShape').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));sel.shape=b.dataset.s;render();});
+  if(t==='img')$('pCover').onclick=()=>{pushHist();sel.shape='orig';const a=sel.img.width/sel.img.height,W=artW();sel.s=Math.ceil(Math.max(CH,W/a));sel.r=0;sel.x=W/2-frontX();sel.y=CH/2;
+    L.splice(L.indexOf(sel),1);L.unshift(sel);$('pSize').max=Math.max(+$('pSize').max,sel.s);$('pSize').value=sel.s;chips();render();};
   if(t==='icon'){iconGrid($('pIcon'),sel.icon,k=>{sel.icon=k;chips();render();});}
   if(t!=='img')bindSw($('pCol'),c=>{sel.color=c;render();});
   $('pSize').addEventListener('input',e=>{sel.s=+e.target.value;render();});
@@ -453,7 +466,11 @@ addEventListener('keydown',e=>{
 
 /* ---------- layout e cores ---------- */
 function seg(id,attr,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$(id).querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));fn(b.dataset[attr]);});}
-seg('mode','m',m=>{S.mode=m;paint();if(m==='wrap')edwrap.scrollLeft=frontX()/artW()*vc.getBoundingClientRect().width-edwrap.clientWidth/2;});
+function dims(){$('dims').textContent=isWrap()?`Área de impressão: ${WCM.toFixed(1).replace('.',',')} × ${MUG.alturaCm} cm, a caneca inteira. A faixa vermelha fica atrás da alça.`:`Área da arte: ${(FW/PXCM).toFixed(1).replace('.',',')} × ${MUG.alturaCm} cm${S.mode==='both'?', repetida na frente e no verso':''}.`;$('zoom').hidden=!isWrap();}
+function centerScroll(){edwrap.scrollLeft=frontX()/artW()*vc.getBoundingClientRect().width-edwrap.clientWidth/2;}
+seg('mode','m',m=>{S.mode=m;dims();paint();if(m==='wrap')centerScroll();});
+$('zoom').onclick=()=>{S.zoom=S.zoom>1?1:2.5;$('zoom').textContent=S.zoom>1?'Ver tudo':'Ampliar';$('zoom').setAttribute('aria-pressed',S.zoom>1);drawView();centerScroll();};
+dims();
 seg('finish','f',f=>{S.finish=f;const gl=f==='gloss';for(const m of[bodyMat,innerMat,printMat]){m.roughness=gl?0.28:0.62;m.clearcoat=gl?1:0;}});
 function swatches(id,list,k,apply,allowNone){const el=$(id);el.innerHTML=swatchRow(S[k],list,allowNone);const set=c=>{S[k]=c;apply(c);};bindSw(el,set);
   return c=>{el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===c));set(c);};}
@@ -462,12 +479,12 @@ const setBody=swatches('cbody',['#ffffff','#f3eee6','#111214','#c62828','#1e4fd6
 const setIn=swatches('cin',['#ffffff','#111214','#c62828','#1e4fd6','#f2c230','#2e8b57','#f6a5c0','#ff7a1a'],'inner',c=>innerMat.color.set(c));
 
 /* vistas */
-const viewRot=[0,-Math.PI/2,Math.PI,Math.PI/2+0.35];let targetRot=0;
+const viewRot=[0,Math.PI/2,Math.PI,-Math.PI/2+0.35];let targetRot=0;
 function goView(v){
   document.querySelectorAll('.views [data-v]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v==v));
   S.spin=false;$('spin').setAttribute('aria-pressed','false');
   let d=viewRot[v]-(mug.rotation.y%(Math.PI*2));d=((d+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI;
-  targetRot=mug.rotation.y+d;camera.position.set(0,1.6,6.2);controls.target.set(0,0.95,0);
+  targetRot=mug.rotation.y+d;camera.position.set(0,1.75,6.8);controls.target.set(0,1.02,0);
 }
 document.querySelector('.views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.id==='spin'){S.spin=!S.spin;b.setAttribute('aria-pressed',S.spin);return;}goView(+b.dataset.v);});
@@ -499,7 +516,7 @@ function dlLink(img){const a=document.createElement('a');a.href=img;a.download='
 function withoutSel(fn){const s=sel;sel=null;const r=fn();sel=s;drawView();return r;}
 $('shot').addEventListener('click',()=>{const img=withoutSel(()=>mockup(true));openModal('Sua caneca',img,'No celular, pressione e segure a imagem para salvar.',[dlLink(img)]);});
 
-const modeName={front:'Só frente',both:'Frente e verso',wrap:'360° em volta'};
+const modeName={front:'Só frente',both:'Frente e verso',wrap:'Caneca inteira (360°)'};
 function details(){
   return{produto:CONFIG.produto,layout:modeName[S.mode],
     frases:L.filter(l=>l.t==='text').map(l=>({texto:l.text,fonte:l.font,cor:l.color,contorno:l.stroke})),
@@ -509,7 +526,7 @@ function details(){
 $('order').addEventListener('click',()=>{
   const img=withoutSel(()=>mockup(true)),d=details();
   const arte=print.toDataURL('image/png'); /* área de impressão completa, sem marca d'água, para produção */
-  const pedido={type:'caneca:pedido',detalhes:d,mockup:img,arte};
+  const pedido={type:'caneca:pedido',detalhes:{...d,arteTamanho:`${(print.width/PXCM).toFixed(1)} x ${(print.height/PXCM).toFixed(1)} cm, 300 dpi`},mockup:img,arte};
   try{if(parent!==self)parent.postMessage(pedido,'*');}catch(e){}
   dispatchEvent(new CustomEvent('caneca:pedido',{detail:pedido}));
   const txt=`Olá! Quero esta caneca personalizada:\n• ${d.produto}\n• Layout: ${d.layout}\n`+

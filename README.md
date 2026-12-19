@@ -1,5 +1,7 @@
 # Caneca 3D personalizada
 
+**Caneca 10 cm × 8 cm, arte cobrindo a caneca inteira (25,1 × 10 cm, 300 dpi).**
+
 **Tudo em um arquivo:** `index.html` tem o editor com várias fotos, frases e figuras que se arrastam, aumentam e giram, fontes com prévia do estilo, cores e layout, a caneca 3D ao vivo, o mockup com marca d'água e o botão "Quero essa caneca".
 
 ## Configuração
